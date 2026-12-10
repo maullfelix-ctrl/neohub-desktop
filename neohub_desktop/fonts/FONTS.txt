@@ -1,0 +1,2 @@
+Share Tech Mono and Chakra Petch: SIL Open Font License 1.1 (see OFL-ShareTechMono.txt; Chakra Petch by Cadson Demak, https://openfontlicense.org).
+NeoPixel is not in this repository: the app copies it from NeonMo the first time it connects.
