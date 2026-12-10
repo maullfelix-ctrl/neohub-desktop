@@ -1,0 +1,58 @@
+name: Build NeoHub for Windows
+
+# Every commit builds NeoHub-Setup.exe and publishes it as a release (v<run number>).
+# The app checks the newest release once a day and offers the update.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install the tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt "pyinstaller>=6,<7"
+
+      - name: Set the version (1.<run number>)
+        shell: bash
+        run: echo "BUILD = ${{ github.run_number }}" > neohub_desktop/_build.py
+
+      - name: Check the code compiles
+        run: python -m compileall -q neohub_desktop run_neohub.py
+
+      - name: Build NeoHub.exe
+        run: >
+          pyinstaller --noconfirm --clean --windowed --name NeoHub --icon neohub.ico
+          --add-data "neohub_desktop/fonts;neohub_desktop/fonts"
+          --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtWebEngineWidgets
+          --exclude-module PySide6.Qt3DCore --exclude-module PySide6.QtQuick3D --exclude-module PySide6.QtCharts
+          --exclude-module PySide6.QtDataVisualization --exclude-module PySide6.QtMultimedia --exclude-module tkinter
+          run_neohub.py
+
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc "/DBuild=${{ github.run_number }}" installer.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
+      - name: Publish the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: NeoHub 1.${{ github.run_number }}
+          body: "NeoHub for NeonMidi, build ${{ github.run_number }}. Download NeoHub-Setup.exe and open it."
+          files: Output/NeoHub-Setup.exe
