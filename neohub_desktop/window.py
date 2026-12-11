@@ -697,6 +697,10 @@ class Window(QMainWindow):
             self.nav[key] = b
             sl.addWidget(b)
         sl.addStretch(1)
+        self.pwr = Button("TV power", "power", key="P", tip="Turn the TV on or off (P)")
+        self.pwr.clicked.connect(self.tv_power)
+        sl.addWidget(self.pwr)
+        sl.addSpacing(8)
         tip = Card("surface", 14)
         tip.setLayout(vbox(hud("Drop to play"), body("Drag a link or a video file onto this window.", 13),
                            margins=(14, 12, 14, 12)))
@@ -844,6 +848,13 @@ class Window(QMainWindow):
             self.mo.post("/api/samsung", {"done": True, "back_to_mo": not self.sam_used_input})
         self.update()
 
+    def tv_power(self):
+        """The TV's power button: on if it's off, off if it's on (the same as the phone's)."""
+        self.mo.post("/api/tvpower")
+        self.strip.flash("P")
+        self.toast.show_notice("TV power", "Switching the TV on or off", "TV")
+        QTimer.singleShot(2500, self.mo.poll)
+
     def samsung_key(self, key):
         if key == "power":
             self.mo.post("/api/tvpower")
@@ -970,6 +981,9 @@ class Window(QMainWindow):
             return True
         if k == Qt.Key_Slash:
             self.typebar.open()
+            return True
+        if k == Qt.Key_P:
+            self.tv_power()
             return True
         if k == Qt.Key_M:
             self.cursorpad.start()
