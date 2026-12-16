@@ -9,13 +9,18 @@ remote service (`neo-remote`, port 8780), the same one the phone app uses. Look:
   skips, subtitles, audio track, speed, chapters, skip intro, full screen, stop, volume, and the **Up next** queue.
   Samsung TV apps (Netflix...) get the TV's own play, skip, rewind and fast-forward keys.
 - **Keys work anywhere in the window:** arrows, Enter (A), Backspace (Back), H (Home), G (Guide), Space, J/L,
-  C, F, + and −, `/` to type on the TV, Ctrl+K to search, M for touchpad-as-TV-cursor, 1–4 for pages.
+  C, F, + and −, `/` to type on the TV, Ctrl+K to search, M for touchpad-as-TV-cursor, P for TV power, 1–5 for pages.
 - **Samsung keys (Tab):** the keys go to the Samsung TV itself, for its own menus and popups (like Auto Power
   Off's "press OK"). The strip turns white. Back to NeonMo after a few seconds, or Tab.
 - **Search (Ctrl+K):** YouTube (plays ad-free in NeoHub's player) and your apps. Play now or add to the queue.
 - **Drag and drop:** links and video files onto the window. Files stream from the laptop (port 8781, only the
   files you dropped, each under a random link), so keep the laptop on while they play.
 - **Tray mini-player:** click the tray dot. The laptop's media keys control the TV (Settings › Keys).
+- **NeonMax:** is the gaming PC ready, asleep or busy; Wake, Sleep, Sign in, Restart Sunshine; when a game
+  is on, Steam menu and Quit game (click twice); auto-sleep; health, the Max keyboard and the caretaker on NeonMo.
+- **TV power:** the button at the bottom of the sidebar, or P.
+- **Finds NeonMo again:** if NeonMo stops answering at its saved address (it moved to a new one), the app
+  searches the Wi-Fi for it every 30 s and carries on there, still paired.
 - **Apps, Music, Settings** (NeonMo's auto-off, Samsung keys timing, start with Windows, close to tray).
 - **Updates:** checks this repository's newest release once a day and installs it quietly.
 
