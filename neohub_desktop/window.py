@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QFrame, QLabel, QL
 
 from . import theme as T
 from .mo import settings
-from .pages import AppsPage, Elided, MusicPage, OnTvPage, SettingsPage, thumb
+from .pages import AppsPage, Elided, MaxPage, MusicPage, OnTvPage, SettingsPage, thumb
 from .widgets import (Art, Button, Card, Chip, KeyCap, Toast, Track, body, clock, glow, hbox, hud, label, qc,
                       vbox)
 
@@ -691,7 +691,8 @@ class Window(QMainWindow):
         sl.addWidget(self.mach)
         sl.addSpacing(10)
         for key, icon, text, k in (("tv", "tv", "On the TV", "1"), ("apps", "apps", "Apps", "2"),
-                                   ("music", "music", "Music", "3"), ("settings", "gear", "Settings", "4")):
+                                   ("music", "music", "Music", "3"), ("max", "pc", "NeonMax", "4"),
+                                   ("settings", "gear", "Settings", "5")):
             b = SideItem(icon, text, k)
             b.clicked.connect(lambda _=False, key=key: self.go(key))
             self.nav[key] = b
@@ -711,7 +712,7 @@ class Window(QMainWindow):
         sideline.setStyleSheet(f"background: {T.LINE1};")
         # pages
         self.stack = QStackedWidget()
-        self.pages = {"tv": OnTvPage(mo, self), "apps": AppsPage(mo, self), "music": MusicPage(mo, self),
+        self.pages = {"tv": OnTvPage(mo, self), "apps": AppsPage(mo, self), "music": MusicPage(mo, self), "max": MaxPage(mo, self),
                       "settings": SettingsPage(mo, self)}
         for p in self.pages.values():
             self.stack.addWidget(p)
@@ -988,7 +989,7 @@ class Window(QMainWindow):
         if k == Qt.Key_M:
             self.cursorpad.start()
             return True
-        pages = {Qt.Key_1: "tv", Qt.Key_2: "apps", Qt.Key_3: "music", Qt.Key_4: "settings"}
+        pages = {Qt.Key_1: "tv", Qt.Key_2: "apps", Qt.Key_3: "music", Qt.Key_4: "max", Qt.Key_5: "settings"}
         if k in pages:
             self.go(pages[k])
             return True

@@ -103,6 +103,7 @@ class Mo(QObject):
         self.poll_ms = 1000
         self._polling = False
         self.app_rows = []
+        self.fails, self.searched, self._searching = 0, 0.0, False
 
     # ---- setup
     def paired(self):
@@ -176,6 +177,7 @@ class Mo(QObject):
             self._polling = False
             c, d = res
             if c == 200 and isinstance(d, dict):
+                self.fails = 0
                 d["_at"] = time.monotonic()
                 self.last = d
                 if self.ok is not True:
@@ -186,10 +188,31 @@ class Mo(QObject):
                 self.state.emit(d)
             elif c == 401:
                 self.unpaired.emit()
-            elif self.ok is not False:
-                self.ok = False
-                self.link.emit(False)
+            else:
+                if self.ok is not False:
+                    self.ok = False
+                    self.link.emit(False)
+                self.fails += 1
+                if self.fails >= 3:
+                    self.relocate()
         self.pool.submit(lambda: self.answer.emit(done, job()))
+
+    def relocate(self):
+        """Mo stopped answering at its saved address: maybe it moved (a new address from the router, or
+        set by hand). Look for it again, at most every 30 s, and carry on there with the same key."""
+        if self._searching or time.monotonic() - self.searched < 30:
+            return
+        self._searching = True
+
+        def found(addr):
+            self._searching = False
+            self.searched = time.monotonic()
+            if addr and addr != self.addr:
+                self.addr = addr
+                self.save()
+                self.fails = 0
+                self.poll()
+        self.pool.submit(lambda: self.answer.emit(found, find_mo()))
 
     def fetch_apps(self):
         def got(d):

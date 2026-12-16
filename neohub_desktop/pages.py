@@ -664,7 +664,7 @@ class SettingsPage(QWidget):
                 ("G", "Guide"), ("Space", "Play or pause"), ("J  L", "Back or ahead 10 seconds"), ("C", "Subtitles"),
                 ("F", "Full screen (websites)"), ("+  −", "Volume"), ("/", "Type on the TV"), ("Ctrl K", "Search"),
                 ("M", "Your touchpad is the TV's cursor (Esc to stop)"), ("Tab", "Samsung keys: the TV's own menus"),
-                ("1 2 3 4", "Pages")]
+("P", "TV power"), ("1 – 5", "Pages")]
         for i, (k, what) in enumerate(keys):
             grid.addWidget(KeyCap(k), i // 2, (i % 2) * 2, Qt.AlignLeft)
             grid.addWidget(body(what, 14, T.MINT), i // 2, (i % 2) * 2 + 1)
@@ -720,3 +720,100 @@ class SettingsPage(QWidget):
             self.ao_note.setText("NeonMo can't see the controller yet, so only phone and laptop presses keep the TV on. "
                                  "Ask Claude to look at it.")
         self.addr_row.sub.setText(f"Connected at {self.mo.addr}" if s else f"Not answering at {self.mo.addr}")
+
+
+# ================================================================ NeonMax
+class MaxPage(QWidget):
+    """NeonMax, the gaming PC: is it awake, what's it doing, and the buttons the phone's Max tab has."""
+
+    def __init__(self, mo, win):
+        super().__init__()
+        self.mo, self.win = mo, win
+        self.quit_armed = 0.0
+        # the state card: what Max is doing, in words
+        self.card = Card("focus", 18)
+        self.icon = QLabel()
+        self.icon.setPixmap(T.pix("pc", T.LIME, 40))
+        self.big = label("Checking", "ui", 26, T.MINT, 600)
+        self.sub = body("", 15)
+        self.chip = Chip("NeonMax", "off")
+        self.card.setLayout(hbox(self.icon, vbox(hud("NeonMax · the gaming PC"), self.big, self.sub, spacing=4), None,
+                                 self.chip, spacing=20, margins=(24, 20, 24, 20)))
+        # a game is on: its own card, with the two things you'd want
+        self.game = Card("surface", 16)
+        self.g_name = label("", "ui", 18, T.MINT, 600)
+        b_menu = Button("Steam menu", "game")
+        b_menu.clicked.connect(lambda: self.act("steammenu", "Steam menu"))
+        self.b_quit = Button("Quit game", "x")
+        self.b_quit.clicked.connect(self.quit_game)
+        gi = QLabel()
+        gi.setPixmap(T.pix("game", T.LIME, 24))
+        self.game.setLayout(hbox(gi, vbox(hud("Playing on NeonMax", lime=True), self.g_name, spacing=2), None,
+                                 b_menu, self.b_quit, spacing=14, margins=(20, 14, 16, 14)))
+        # the buttons
+        acts = []
+        for key, icon, text in (("wake", "sun", "Wake"), ("sleep", "moon", "Sleep"), ("signin", "key", "Sign in"),
+                                ("sunshine", "stream", "Restart Sunshine")):
+            b = Button(text, icon)
+            b.clicked.connect(lambda _=False, k=key, t=text: self.act(k, t))
+            acts.append(b)
+        # the facts
+        self.auto_vals = [10, 20, 30, 60, 0]
+        self.auto = Picker(["10 MIN", "20 MIN", "30 MIN", "60 MIN", "NEVER"], 1)
+        self.auto.changed.connect(lambda i: self.act("autosleep", "Auto-sleep", self.auto_vals[i]))
+        self.r_auto = Row("moon", "Sleeps when nobody's using it", "Never while a game is open", self.auto)
+        self.health = label("-", "mono", 13, T.MINT)
+        self.r_health = Row("heartbeat", "Health", "", self.health)
+        self.kbd = label("-", "mono", 13, T.MINT)
+        self.r_kbd = Row("kb", "Max keyboard", "Signs Max in for you (the PIN stays on it)", self.kbd)
+        self.care = label("-", "mono", 13, T.MINT)
+        self.r_care = Row("mo", "Caretaker on NeonMo", "Wakes Max and watches it", self.care)
+        self.setLayout(vbox(ptitle("NeonMax"), self.card, self.game, hbox(*acts, None, spacing=10), 4,
+                            self.r_auto, self.r_health, self.r_kbd, self.r_care, None, spacing=12,
+                            margins=(32, 24, 32, 18)))
+
+    def act(self, action, said, value=None):
+        body_ = {"action": action}
+        if value is not None:
+            body_["value"] = value
+        self.win.toast.show_notice(said, "Asking NeonMax", "MAX")
+        self.mo.post("/api/max", body_, lambda r: (self.win.say(r), self.mo.poll()))
+
+    def quit_game(self):
+        now = time.monotonic()
+        if now - self.quit_armed > 4:
+            self.quit_armed = now
+            self.b_quit.setText("Again to quit")
+            QTimer.singleShot(4000, lambda: self.b_quit.setText("Quit game"))
+            return
+        self.quit_armed = 0
+        self.b_quit.setText("Quit game")
+        self.act("quitgame", "Closing the game")
+
+    def render(self, s):
+        x = s.get("max") or {}
+        if not x.get("setup"):
+            self.big.setText("Not set up")
+            self.sub.setText("Run neo max setup on NeonMo")
+            self.chip.set("NeonMax", "off")
+            self.card.set_mode("surface")
+            self.game.hide()
+            return
+        self.big.setText(x.get("short") or "")
+        self.card.set_mode("focus" if x.get("level") == "ok" else "surface")    # lit only when Max is ready
+        self.sub.setText(x.get("text") or "")
+        lvl = x.get("level") or "off"
+        self.chip.set({"ok": "Ready", "busy": "Busy", "bad": "Trouble"}.get(lvl, "Asleep"),
+                      {"ok": "ok", "busy": "warn", "bad": "warn"}.get(lvl, "off"))
+        tv = s.get("tv") or {}
+        game = tv.get("name", "") if (tv.get("stream") or tv.get("kind") == "game") else ""
+        self.game.setVisible(bool(game))
+        self.g_name.setText(game)
+        a = x.get("autosleep")
+        if a is not None:
+            self.auto.blockSignals(True)
+            self.auto.set_index(self.auto_vals.index(a) if a in self.auto_vals else 1)
+            self.auto.blockSignals(False)
+        self.health.setText(x.get("health") or "-")
+        self.kbd.setText(x.get("keyboard") or "-")
+        self.care.setText("Answering" if x.get("pi") else "Not answering")
