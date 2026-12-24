@@ -38,7 +38,7 @@ jobs:
           --add-data "neohub_desktop/fonts;neohub_desktop/fonts"
           --exclude-module PySide6.QtWebEngineCore --exclude-module PySide6.QtWebEngineWidgets
           --exclude-module PySide6.Qt3DCore --exclude-module PySide6.QtQuick3D --exclude-module PySide6.QtCharts
-          --exclude-module PySide6.QtDataVisualization --exclude-module PySide6.QtMultimedia --exclude-module tkinter
+          --exclude-module PySide6.QtDataVisualization --exclude-module tkinter
           run_neohub.py
 
       - name: Build the installer
