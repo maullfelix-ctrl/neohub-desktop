@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><link rel="stylesheet" href="popup.css"></head>
+<body>
+  <header><b class="wm">NEON HUB</b><span class="chip" id="chip"><i></i><span id="chipT">NeonMo</span></span></header>
+
+  <!-- pairing, once -->
+  <section id="pairV" hidden>
+    <p class="hud">Pair with NeonMo, once</p>
+    <p class="txt">On the TV: Settings › Network &amp; devices › Pair a phone. Type its code here.</p>
+    <label class="hud" for="host">NeonMo's address</label>
+    <input id="host" placeholder="192.168.1.224:8780" spellcheck="false">
+    <label class="hud" for="code">Code on the TV</label>
+    <input id="code" inputmode="numeric" maxlength="8" placeholder="000000">
+    <button class="btn p" id="pairB">Pair</button>
+    <p class="msg" id="pairMsg"></p>
+  </section>
+
+  <!-- paired -->
+  <section id="mainV" hidden>
+    <div class="card" id="pageCard">
+      <div class="row"><span class="th" id="pageTh"></span>
+        <div class="ell"><div class="hud">This page</div><div class="ell t" id="pageT"></div></div></div>
+      <div class="row two"><button class="btn p" id="playB">Play on the TV</button><button class="btn t" id="addB">Add to Up next</button></div>
+    </div>
+    <div class="row qh"><span class="hud" id="qH">Up next</span><button class="mini" id="pauseB">Pause</button><button class="mini" id="clearB">Clear</button></div>
+    <div class="list" id="qList"></div>
+    <p class="msg" id="msg"></p>
+    <footer><span class="hud">Right-click any link: NeoHub</span><button class="mini ghost" id="unpairB">Unpair</button></footer>
+  </section>
+  <script src="neo.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

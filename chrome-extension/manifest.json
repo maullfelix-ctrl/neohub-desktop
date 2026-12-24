@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "NeoHub",
+  "version": "1.0.0",
+  "description": "Send videos to your TV: play them now on NeonMo, or line them up in Up next.",
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "NeoHub",
+    "default_icon": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+  },
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["contextMenus", "storage", "activeTab"],
+  "host_permissions": ["https://www.youtube.com/oembed*"],
+  "optional_host_permissions": ["http://*/*"]
+}
