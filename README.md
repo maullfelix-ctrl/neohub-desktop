@@ -19,9 +19,24 @@ remote service (`neo-remote`, port 8780), the same one the phone app uses. Look:
 - **NeonMax:** is the gaming PC ready, asleep or busy; Wake, Sleep, Sign in, Restart Sunshine; when a game
   is on, Steam menu and Quit game (click twice); auto-sleep; health, the Max keyboard and the caretaker on NeonMo.
 - **TV power:** the button at the bottom of the sidebar, or P.
+- **Up next, all of it:** every video lined up (NeonMo keeps up to 100), scrollable, on On the TV and in the
+  widget: ▶ plays one now, ▲ moves it up, ✕ takes it out. **Pause** keeps it from starting anything more (what's
+  on keeps playing); **Resume** carries on. Closing a queued video on NeonMo pauses it too (NeonMo 2026.12.23.3).
+- **The widget (click the tray dot):** Videos (what's on the TV, paste a link or search YouTube, Up next) and
+  Music. 📌 keeps it on top of other windows; drag it by its top.
+- **Ctrl+Alt+Q anywhere in Windows:** the link you just copied goes to Up next (YouTube's own title looked up
+  first), with Play now instead / Undo in the corner.
+- **Music: your Navidrome library** (through NeonMo; the laptop never sees Navidrome's sign-in): albums,
+  artists, playlists, most played, search. Plays **on the TV** or **on Midi** (the laptop's speakers); switching
+  moves the song, same spot. The laptop's media keys control it while it plays here.
+- **Play on Midi (NeonMax page):** streams NeonMax to the laptop with Moonlight (free): wakes NeonMax, has
+  Sunshine restarted if it's stuck, then opens Moonlight with Desktop or Steam Big Picture, at the laptop's
+  screen size or 1080p / 720p, full screen or in a window. Moonlight must be installed and paired once.
+- **Chrome extension:** see `chrome-extension/README.md` - Play on the TV / Add to Up next from any page or
+  link.
 - **Finds NeonMo again:** if NeonMo stops answering at its saved address (it moved to a new one), the app
   searches the Wi-Fi for it every 30 s and carries on there, still paired.
-- **Apps, Music, Settings** (NeonMo's auto-off, Samsung keys timing, start with Windows, close to tray).
+- **Apps, Settings** (NeonMo's auto-off, Samsung keys timing, start with Windows, close to tray).
 - **Updates:** checks this repository's newest release once a day and installs it quietly.
 
 ## How it's built
@@ -35,16 +50,21 @@ run_neohub.py              starts the app (what NeoHub.exe runs)
 neohub_desktop/
   main.py                  one copy at a time, tray, media keys, updates
   window.py                the window: sidebar, key strip, keyboard, Samsung keys, search, drop, typing, touchpad
-  pages.py                 On the TV, Apps, Music, Settings
+  pages.py                 On the TV, Apps, NeonMax (with Play on Midi), Settings
+  musicpage.py             Music: the Navidrome library, now playing, On the TV / On Midi
+  music.py                 Navidrome through NeonMo: browse, play on the TV or here, move between
+  upnext.py                Up next: the whole queue, the scrollable list, YouTube titles
+  stream.py                Play on Midi: wake NeonMax, check Sunshine, open Moonlight
   widgets.py               the Afterglow components (painted)
   theme.py                 tokens, fonts, icons
   mo.py                    finding, pairing and talking to NeonMo
-  tray.py                  the tray dot and the mini-player
+  tray.py                  the tray dot, the widget, the Ctrl+Alt+Q notice
   files.py                 serving dropped video files to NeonMo
-  winplat.py               Windows extras: black title bar, start with Windows, media keys
+  winplat.py               Windows extras: black title bar, start with Windows, media keys, Ctrl+Alt+Q
   updates.py               updates from GitHub Releases
   fonts/                   Share Tech Mono, Chakra Petch (OFL)
 installer.iss              the installer (Inno Setup)
+chrome-extension/          NeoHub for Chrome (load unpacked)
 neohub.ico                 the app icon
 ```
 
@@ -54,7 +74,7 @@ NeonMo (`/fonts/NeoPixel-Regular.otf`) the first time it connects, into `%LOCALA
 ## What it needs from NeonMo
 
 NeoHub 2026.12.10.1 or newer on NeonMo (Samsung keys, search, the queue, player extras, auto-off,
-video files from the laptop). Pairing uses the same 6-digit code as a phone; the laptop shows up as "Midi".
+video files from the laptop); 2026.12.23.2 or newer for Navidrome music (`/api/m/...`, `/api/mraw/...`). Pairing uses the same 6-digit code as a phone; the laptop shows up as "Midi".
 
 | Call | Used for |
 |---|---|
