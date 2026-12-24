@@ -9,7 +9,8 @@ from PySide6.QtWidgets import (QAbstractButton, QApplication, QFrame, QLabel, QL
 
 from . import theme as T
 from .mo import settings
-from .pages import AppsPage, Elided, MaxPage, MusicPage, OnTvPage, SettingsPage, thumb
+from .musicpage import MusicPage
+from .pages import AppsPage, Elided, MaxPage, OnTvPage, SettingsPage, thumb
 from .widgets import (Art, Button, Card, Chip, KeyCap, Toast, Track, body, clock, glow, hbox, hud, label, qc,
                       vbox)
 
@@ -712,6 +713,11 @@ class Window(QMainWindow):
         sideline.setStyleSheet(f"background: {T.LINE1};")
         # pages
         self.stack = QStackedWidget()
+        from .music import Music
+        from .upnext import UpNext
+        self.upnext = UpNext(mo)                 # the TV's video queue, all of it
+        self.music = Music(mo)                   # Navidrome: on the TV or here on Midi
+        self.music.said.connect(self.say)
         self.pages = {"tv": OnTvPage(mo, self), "apps": AppsPage(mo, self), "music": MusicPage(mo, self), "max": MaxPage(mo, self),
                       "settings": SettingsPage(mo, self)}
         for p in self.pages.values():

@@ -124,6 +124,7 @@ P = {
     "key": '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3"/>',
     "stream": '<path d="M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"/><circle cx="12" cy="12" r="1"/>',
     "heartbeat": '<path d="M3 12h4l2-5 4 10 2-5h6"/>',
+    "pin": '<path d="M9 3h6l-1 6 3 3H7l3-3z"/><path d="M12 12v9"/>',
     "power": '<path d="M12 3v8M6.3 6.3a8 8 0 1 0 11.4 0"/>', "ok": '<circle cx="12" cy="12" r="9"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
     "chev": '<path d="M6 9l6 6 6-6"/>', "samsung": '<rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>',
     "plus": '<path d="M12 5v14M5 12h14"/>', "minus": '<path d="M5 12h14"/>', "x": '<path d="M6 6l12 12M18 6L6 18"/>',

@@ -180,6 +180,8 @@ class Button(QAbstractButton):
                 w += 22 + (6 if self.text() else 0)
             if self.key:
                 w += QFontMetrics(T.font("mono", 10)).horizontalAdvance(self.key) + 22
+            if k == "tab":                               # drawn in ui 16, words only, room for the lit dot
+                w = QFontMetrics(T.font("ui", 16)).horizontalAdvance(self.text()) + 52
             h = {"mini": 30, "tab": 42}.get(k, 40)
             self.setMinimumSize(max(w, h), h)
             self.setFixedHeight(h)

@@ -3,12 +3,13 @@ import re
 import time
 import urllib.parse
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QFontMetrics
+from PySide6.QtCore import QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QFontMetrics, QGuiApplication
 from PySide6.QtWidgets import (QFrame, QGridLayout, QLabel, QLineEdit, QScrollArea, QSizePolicy, QStackedWidget,
                                QWidget)
 
 from . import theme as T
+from .mo import settings
 from .widgets import (Art, Button, Card, Chip, KeyCap, Led, Picker, Pill, Tile, Toggle, Track, body, clock, hbox,
                       hud, label, ptitle, vbox)
 
@@ -174,12 +175,16 @@ class OnTvPage(QWidget):
         self.qcard = Card("surface", 16)
         self.qhead = hud("Up next")
         self.q_next = Button("Play next", "next", kind="mini")
-        self.q_next.clicked.connect(lambda: self.mo.post("/api/queue", {"op": "next"}, self.win.say))
+        self.q_next.clicked.connect(lambda: self.win.upnext.next(self.win.say))
         self.q_clear = Button("Clear", "x", kind="mini")
-        self.q_clear.clicked.connect(lambda: self.mo.post("/api/queue", {"op": "clear"}, lambda _r: self.mo.poll()))
-        self.qlist = vbox(spacing=0)
-        self.qempty = body("The queue is empty. Add videos from Search, or drop links and files here.", 14)
-        self.qcard.setLayout(vbox(hbox(self.qhead, None, self.q_clear, self.q_next), 4, self.qempty, self.qlist, None,
+        self.q_clear.clicked.connect(lambda: self.win.upnext.clear())
+        self.q_pause = Button("Pause", "pause", kind="mini", tip="Up next waits: nothing more starts by itself")
+        self.q_pause.clicked.connect(lambda: self.win.upnext.toggle(self.queue_said))
+        from .upnext import QueueList
+        self.qlist = QueueList(self.win.upnext)            # every video lined up, scrollable
+        self.qlist.setMinimumHeight(150)
+        self.win.upnext.changed.connect(self.render_queue)
+        self.qcard.setLayout(vbox(hbox(self.qhead, None, self.q_clear, self.q_pause, self.q_next), 4, self.qlist,
                                   spacing=6, margins=(18, 14, 18, 14)))
         self.add = Card("dashed", 16)
         ic = QLabel()
@@ -207,7 +212,6 @@ class OnTvPage(QWidget):
         tv = s.get("tv") or {}
         m = s.get("media")
         music = s.get("music") or {}
-        q = s.get("queue") or []
         name = tv.get("name") or "…"
         self.what.set((m.get("where") if m and m.get("src") != "tv" else
                        ("Samsung TV app · " if tv.get("tvapp") else "") + name), "ok" if s else "off")
@@ -278,7 +282,7 @@ class OnTvPage(QWidget):
         if vol.get("level") is not None:
             self.led.set_value(vol["level"] / 100)
             self.vol_n.setText("MUTE" if vol.get("muted") else str(vol["level"]))
-        self.render_queue(q, s.get("queue_active"))
+        self.render_queue(self.win.upnext.items)
         self.update_time()
 
     @staticmethod
@@ -287,36 +291,20 @@ class OnTvPage(QWidget):
             return f"chapter {int(m['chapter']) + 1} of {m['chapters']}"
         return ""
 
-    def render_queue(self, q, active):
-        key = [(i.get("url"), i.get("title")) for i in q]
-        self.qhead.setText(f"UP NEXT · {len(q)}" if q else "UP NEXT")
+    def render_queue(self, q):
+        up = self.win.upnext
+        self.qhead.setText((f"UP NEXT · {len(q)}" if q else "UP NEXT") + (" · PAUSED" if up.paused and q else ""))
         self.q_next.setVisible(bool(q))
         self.q_clear.setVisible(bool(q))
-        self.qempty.setVisible(not q)
-        if key == getattr(self, "_qkey", None):
-            return
-        self._qkey = key
-        while self.qlist.count():
-            w = self.qlist.takeAt(0).widget()
-            if w:
-                w.deleteLater()
-        for i, item in enumerate(q[:6]):
-            row = QWidget()
-            art = Art(64, 36, 8)
-            if thumb(item.get("url")):
-                art.show_url(thumb(item["url"]))
-            else:
-                art.show_stripes()
-            t = Elided(item.get("title") or item.get("url"), "ui", 14, T.MINT, 600)
-            sub = Elided(item.get("sub") or urllib.parse.urlparse(item.get("url", "")).hostname or "", "ui", 12, T.GREY)
-            d = label(clock(item.get("dur")) if item.get("dur") else "", "mono", 12, T.GREY)
-            x = Button("", "x", kind="mini", tip="Take it out of the queue")
-            x.clicked.connect(lambda _=False, i=i: self.mo.post("/api/queue", {"op": "remove", "index": i},
-                                                                 lambda _r: self.mo.poll()))
-            row.setLayout(hbox(art, vbox(t, sub, spacing=0), d, x, spacing=12, margins=(0, 6, 0, 6)))
-            self.qlist.addWidget(row)
-        if len(q) > 6:
-            self.qlist.addWidget(body(f"and {len(q) - 6} more", 13))
+        self.q_pause.setVisible(bool(q))
+        self.q_pause.set_text("Resume" if up.paused else "Pause")
+        self.q_pause.set_icon("play" if up.paused else "pause")
+
+    def queue_said(self, r):
+        if isinstance(r, dict) and r.get("message") == "unknown":
+            self.win.say({"message": "Pausing needs NeoHub 2026.12.23.3 on NeonMo"})
+        else:
+            self.win.say({"message": "Up next paused" if self.win.upnext.paused else "Up next carries on"})
 
     def now(self):
         if self.mode == "video" and self.m and self.m.get("time") is not None:
@@ -497,92 +485,6 @@ class AppsPage(QWidget):
 
 
 # ================================================================ Music
-class MusicPage(QWidget):
-    def __init__(self, mo, win):
-        super().__init__()
-        self.mo, self.win = mo, win
-        self.mu, self.at = {}, 0.0
-        self.hero = Card("glass", 18)
-        self.art = Art(220, 220, 16)
-        self.tag = hud("Playing on the TV", lime=True)
-        self.title = Elided("", "ui", 30, T.MINT, 600)
-        self.title.setFixedHeight(40)
-        self.sub = Elided("", "ui", 15, T.GREY)
-        self.track = Track(fat=True)
-        self.t_now, self.t_left = label("", "mono", 13, T.GREY), label("", "mono", 13, T.GREY)
-        self.prev = Button(icon="prev", kind="ghost", tip="Previous")
-        self.play = Button(icon="pause", kind="big", tip="Play or pause (Space)")
-        self.next = Button(icon="next", kind="ghost", tip="Next")
-        self.prev.clicked.connect(lambda: self.cmd("prev"))
-        self.next.clicked.connect(lambda: self.cmd("next"))
-        self.play.clicked.connect(self.toggle)
-        info = vbox(self.tag, self.title, self.sub, 8, self.track, hbox(self.t_now, None, self.t_left), 6,
-                    hbox(self.prev, self.play, self.next, None, spacing=12), None, spacing=4)
-        self.hero.setLayout(hbox(self.art, info, spacing=26, margins=(20, 20, 24, 20)))
-        b_vis = Button("Visualizer", "visual")
-        b_like = Button("Like", "heart")
-        b_show = Button("Show on the TV", "tv")
-        b_stop = Button("Stop", "stop")
-        b_vis.clicked.connect(lambda: self.cmd("visualizer"))
-        b_like.clicked.connect(lambda: self.cmd("like", "Liked"))
-        b_show.clicked.connect(lambda: self.cmd("show"))
-        b_stop.clicked.connect(lambda: self.cmd("stop"))
-        self.btns = QWidget()
-        self.btns.setLayout(hbox(b_vis, b_like, b_show, b_stop, None, spacing=8))
-        self.empty = Card("dashed", 16)
-        ic = QLabel()
-        ic.setPixmap(T.pix("music", T.LIME, 28))
-        b_open = Button("Open YouTube Music", "music")
-        b_open.clicked.connect(lambda: self.mo.post("/api/launch", {"name": "YouTube Music"}, self.win.say))
-        self.empty.setLayout(hbox(ic, body("No music is playing on the TV. Open YouTube Music, or send what's playing "
-                                           "on your phone with Send to TV.", 15), None, b_open, spacing=14,
-                                  margins=(20, 16, 16, 16)))
-        self.navi = body("Navidrome on Major arrives once Major is set up: your whole library, queued from here.", 13)
-        self.setLayout(vbox(hbox(ptitle("Music"), None, Chip("YouTube Music", "ok"), Chip("Navidrome · soon", "off"),
-                                 spacing=8),
-                            self.hero, self.btns, self.empty, self.navi, None, spacing=16, margins=(32, 24, 32, 18)))
-        QTimer(self, interval=500, timeout=self.update_time).start()
-
-    def cmd(self, c, said=""):
-        self.mo.post("/api/music", {"cmd": c}, lambda r: (said and self.win.say({"message": said}),
-                                                          QTimer.singleShot(800, self.mo.poll)))
-
-    def toggle(self):
-        self.mu["playing"] = not self.mu.get("playing")
-        self.play.set_icon("pause" if self.mu["playing"] else "play")
-        self.cmd("playpause")
-
-    def render(self, s):
-        mu = s.get("music") or {}
-        self.mu, self.at = dict(mu), s.get("_at", time.monotonic())
-        on = bool(mu.get("title")) and mu.get("state") not in (None, "off")
-        self.hero.setVisible(on)
-        self.btns.setVisible(on)
-        self.empty.setVisible(not on)
-        if on:
-            self.title.set(mu.get("title") or "")
-            self.sub.set(" · ".join(x for x in (mu.get("artist"), mu.get("album")) if x))
-            if mu.get("art"):
-                self.art.show_url(mu["art"])
-            else:
-                self.art.show_mark("Music")
-            self.play.set_icon("pause" if mu.get("playing") else "play")
-        self.update_time()
-
-    def update_time(self):
-        mu = self.mu
-        if mu.get("time") is None:
-            self.t_now.setText("")
-            self.t_left.setText("")
-            return
-        t = mu["time"] + ((time.monotonic() - self.at) if mu.get("playing") else 0)
-        d = mu.get("dur") or 0
-        t = min(t, d) if d else t
-        self.track.set_value(t / d if d else 0)
-        self.t_now.setText(clock(t))
-        self.t_left.setText("−" + clock(d - t) if d else "")
-
-
 # ================================================================ Settings
 class SettingsPage(QWidget):
     def __init__(self, mo, win):
@@ -664,7 +566,7 @@ class SettingsPage(QWidget):
                 ("G", "Guide"), ("Space", "Play or pause"), ("J  L", "Back or ahead 10 seconds"), ("C", "Subtitles"),
                 ("F", "Full screen (websites)"), ("+  −", "Volume"), ("/", "Type on the TV"), ("Ctrl K", "Search"),
                 ("M", "Your touchpad is the TV's cursor (Esc to stop)"), ("Tab", "Samsung keys: the TV's own menus"),
-("P", "TV power"), ("1 – 5", "Pages")]
+("P", "TV power"), ("Ctrl Alt Q", "Copied link to Up next"), ("1 – 5", "Pages")]
         for i, (k, what) in enumerate(keys):
             grid.addWidget(KeyCap(k), i // 2, (i % 2) * 2, Qt.AlignLeft)
             grid.addWidget(body(what, 14, T.MINT), i // 2, (i % 2) * 2 + 1)
@@ -731,10 +633,10 @@ class MaxPage(QWidget):
         self.mo, self.win = mo, win
         self.quit_armed = 0.0
         # the state card: what Max is doing, in words
-        self.card = Card("focus", 18)
+        self.card = Card("glass", 18)
         self.icon = QLabel()
-        self.icon.setPixmap(T.pix("pc", T.LIME, 40))
-        self.big = label("Checking", "ui", 26, T.MINT, 600)
+        self.icon.setPixmap(T.pix("pc", T.LIME, 32))
+        self.big = label("Checking", "ui", 22, T.MINT, 600)
         self.sub = body("", 15)
         self.chip = Chip("NeonMax", "off")
         self.card.setLayout(hbox(self.icon, vbox(hud("NeonMax · the gaming PC"), self.big, self.sub, spacing=4), None,
@@ -768,9 +670,106 @@ class MaxPage(QWidget):
         self.r_kbd = Row("kb", "Max keyboard", "Signs Max in for you (the PIN stays on it)", self.kbd)
         self.care = label("-", "mono", 13, T.MINT)
         self.r_care = Row("mo", "Caretaker on NeonMo", "Wakes Max and watches it", self.care)
-        self.setLayout(vbox(ptitle("NeonMax"), self.card, self.game, hbox(*acts, None, spacing=10), 4,
-                            self.r_auto, self.r_health, self.r_kbd, self.r_care, None, spacing=12,
-                            margins=(32, 24, 32, 18)))
+        self.build_stream()
+        inner = QWidget()
+        inner.setLayout(vbox(self.scard, self.warn, self.card, self.game, hbox(*acts, None, spacing=10), 4,
+                             self.r_auto, self.r_health, self.r_kbd, self.r_care, None, spacing=12,
+                             margins=(0, 0, 10, 0)))
+        from .musicpage import scroll_of
+        self.setLayout(vbox(ptitle("NeonMax"), scroll_of(inner), spacing=12, margins=(32, 24, 22, 18)))
+
+    # ---- Play on Midi: NeonMax streamed to this laptop (Moonlight)
+    def build_stream(self):
+        from .stream import MaxStream
+        self.st = MaxStream(self.mo)
+        self.st.step.connect(self.stepped)
+        self.st.finished.connect(self.stream_done)
+        s = settings()
+        self.scard = Card("focus", 18)
+        self.s_go = Button("Stream to Midi", "laptop", kind="primary")
+        self.s_go.setFixedHeight(46)
+        self.s_go.clicked.connect(self.stream)
+        self.s_title = label("Stream NeonMax here", "ui", 22, T.MINT, 600)
+        self.s_sub = body("Wakes it, checks Sunshine, then opens Moonlight on this laptop", 14, wrap=False)
+        groups = []
+        self.s_pick = {}
+        for key, title, choices, default in (
+                ("app", "Open", [("Desktop", "Desktop"), ("Steam Big Picture", "Steam Big Picture")], "Desktop"),
+                ("pic", "Picture", [("screen", "This screen · 60"), ("1080", "1080p · 60"), ("720", "720p · 30")], "screen"),
+                ("win", "Window", [("fullscreen", "Full screen"), ("windowed", "Window")], "fullscreen")):
+            cur = s.value("stream_" + key, default)
+            btns = []
+            for val, text in choices:
+                b = Button(text, kind="tab")
+                b.set_selected(val == cur)
+                b.clicked.connect(lambda _=False, key=key, val=val: self.pick(key, val))
+                btns.append(b)
+                self.s_pick[(key, val)] = b
+            groups.append(vbox(hud(title), hbox(*btns, spacing=4), spacing=6))
+        self.s_steps = label("", "mono", 12, T.LIME)
+        self.s_steps.setWordWrap(True)
+        self.s_get = Button("Get Moonlight", "link")
+        self.s_get.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://moonlight-stream.org")))
+        self.s_find = Button("It's installed: find it", "search")
+        self.s_find.clicked.connect(self.find_exe)
+        self.s_missing = QWidget()
+        self.s_missing.setLayout(hbox(body("Moonlight isn't on this laptop yet (free).", 14, T.ALERT), None,
+                                      self.s_get, self.s_find, spacing=8))
+        self.s_missing.hide()
+        self.scard.setLayout(vbox(
+            hbox(vbox(hud("Play on Midi · this laptop", lime=True), self.s_title, self.s_sub, spacing=2), None,
+                 self.s_go, spacing=16),
+            hbox(groups[0], groups[2], None, spacing=22), hbox(groups[1], None), self.s_steps, self.s_missing,
+            spacing=14, margins=(22, 18, 22, 18)))
+        self.warn = Card("surface", 14)
+        self.warn.alert = True
+        self.warn.setLayout(hbox(body("The TV is streaming NeonMax right now. Streaming to Midi takes it over, and the "
+                                      "TV goes back home.", 14, T.ALERT), spacing=10, margins=(16, 10, 16, 10)))
+        self.warn.hide()
+
+    def pick(self, key, val):
+        settings().setValue("stream_" + key, val)
+        for (k, v), b in self.s_pick.items():
+            if k == key:
+                b.set_selected(v == val)
+
+    def stream(self):
+        if self.st.busy:
+            return self.st.cancel()
+        s = settings()
+        pic = s.value("stream_pic", "screen")
+        if pic == "screen":
+            g = QGuiApplication.primaryScreen().size() * QGuiApplication.primaryScreen().devicePixelRatio()
+            size, fps = f"{g.width()}x{g.height()}", 60
+        else:
+            size, fps = ("1920x1080", 60) if pic == "1080" else ("1280x720", 30)
+        self.s_missing.hide()
+        self.s_go.set_text("Cancel")
+        self.st.start(s.value("stream_app", "Desktop"), size, fps, s.value("stream_win", "fullscreen"))
+
+    def stepped(self, done, now):
+        bits = [("✓ " if ok else "✕ ") + t for t, ok in done] + ([now] if now else [])
+        self.s_steps.setText("  ›  ".join(bits).upper())
+
+    def stream_done(self, ok, why):
+        self.s_go.set_text("Stream to Midi")
+        if why == "no-moonlight":
+            self.s_missing.show()
+            self.s_steps.setText("")
+            return
+        if not ok and why:
+            self.s_steps.setText(why.upper())
+            self.win.say({"message": "Couldn't stream", "sub": why[:80]})
+        elif ok:
+            self.win.say({"message": "Moonlight is open", "sub": "NeonMax is streaming to Midi"})
+
+    def find_exe(self):
+        from PySide6.QtWidgets import QFileDialog
+        f, _ = QFileDialog.getOpenFileName(self, "Find Moonlight.exe", "C:/Program Files", "Moonlight (Moonlight.exe)")
+        if f:
+            settings().setValue("moonlight_path", f)
+            self.s_missing.hide()
+            self.s_steps.setText("FOUND MOONLIGHT · PRESS STREAM TO MIDI")
 
     def act(self, action, said, value=None):
         body_ = {"action": action}
@@ -800,13 +799,15 @@ class MaxPage(QWidget):
             self.game.hide()
             return
         self.big.setText(x.get("short") or "")
-        self.card.set_mode("focus" if x.get("level") == "ok" else "surface")    # lit only when Max is ready
+        self.card.set_mode("glass" if x.get("level") == "ok" else "surface")
         self.sub.setText(x.get("text") or "")
         lvl = x.get("level") or "off"
         self.chip.set({"ok": "Ready", "busy": "Busy", "bad": "Trouble"}.get(lvl, "Asleep"),
                       {"ok": "ok", "busy": "warn", "bad": "warn"}.get(lvl, "off"))
         tv = s.get("tv") or {}
         game = tv.get("name", "") if (tv.get("stream") or tv.get("kind") == "game") else ""
+        self.warn.setVisible(bool(tv.get("stream")))
+        self.s_go.set_text("Cancel" if self.st.busy else ("Take it over" if tv.get("stream") else "Stream to Midi"))
         self.game.setVisible(bool(game))
         self.g_name.setText(game)
         a = x.get("autosleep")

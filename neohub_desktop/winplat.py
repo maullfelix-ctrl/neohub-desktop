@@ -78,3 +78,30 @@ class MediaKeys(QObject, QAbstractNativeEventFilter):
                 self.pressed.emit(self.ids[msg.wParam])
                 return True, 0
         return False, 0
+
+
+class QuickAdd(QObject, QAbstractNativeEventFilter):
+    """Ctrl+Alt+Q anywhere in Windows: add the link you just copied to the TV's Up next."""
+    pressed = Signal()
+    ID = 50
+
+    def __init__(self):
+        QObject.__init__(self)
+        QAbstractNativeEventFilter.__init__(self)
+        self.on = False
+
+    def enable(self):
+        """True if Windows gave us the keys (another app may own Ctrl+Alt+Q)."""
+        if not WIN or self.on:
+            return self.on
+        self.on = bool(ctypes.windll.user32.RegisterHotKey(None, self.ID, 0x0001 | 0x0002 | 0x4000, 0x51))
+        return self.on                                   # MOD_ALT | MOD_CONTROL | MOD_NOREPEAT, 'Q'
+
+    def nativeEventFilter(self, etype, message):
+        if WIN and etype == b"windows_generic_MSG":
+            from ctypes import wintypes
+            msg = wintypes.MSG.from_address(int(message))
+            if msg.message == WM_HOTKEY and msg.wParam == self.ID:
+                self.pressed.emit()
+                return True, 0
+        return False, 0

@@ -62,6 +62,11 @@ def main():
     def media_key(name):
         s = mo.last
         m = s.get("media")
+        c = win.music.current()
+        if c["playing"] and (c["where"] == "midi" or not m):     # Navidrome: here on Midi, or on the TV
+            {"playpause": win.music.toggle, "next": lambda: win.music.skip(1), "prev": lambda: win.music.skip(-1),
+             "stop": win.music.stop}.get(name, lambda: None)()
+            return
         if name == "playpause":
             if m:
                 mo.media("playpause")
@@ -76,6 +81,15 @@ def main():
             mo.media("stop")
         QTimer.singleShot(600, mo.poll)
     keys.pressed.connect(media_key)
+
+    # Ctrl+Alt+Q anywhere: the copied link goes to the TV's Up next
+    from .tray import QuickNotice, quick_add
+    notice = QuickNotice(win)
+    quick = winplat.QuickAdd()
+    app.installNativeEventFilter(quick)
+    quick.enable()
+    quick.pressed.connect(lambda: quick_add(win, notice))
+    app.quickadd_obj, app.notice_obj = quick, notice
 
     def show_win():
         win.showNormal()
