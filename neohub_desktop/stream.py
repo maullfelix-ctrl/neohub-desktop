@@ -2,8 +2,13 @@
 
 1. Wakes NeonMax through NeonMo's caretaker if it's asleep, and waits until it's ready.
 2. If Sunshine (the streaming host on NeonMax) isn't answering, has the caretaker restart it, and waits.
-3. Opens Moonlight here: `Moonlight.exe stream <NeonMax> <app> --resolution WxH --fps N --display-mode ...`.
+3. If NeonMax still has a different app open (it keeps the last one, so games resume), closes it first
+   with `Moonlight.exe quit <NeonMax>`: otherwise Moonlight stops on a "quit it?" box. The same app
+   again isn't closed (it carries on where it was). NeonMo keeps the note of which app is open
+   (`open_app`), for the TV and for Midi.
+4. Opens Moonlight here: `Moonlight.exe stream <NeonMax> <app> --resolution WxH --fps N --display-mode ...`.
    If Moonlight stops at once (an older Moonlight that doesn't know a setting), it's tried once more plain.
+5. Tells NeonMo the app that's open now.
 
 Moonlight has to be installed and paired with NeonMax once (Moonlight shows a PIN; you type it into
 Sunshine's page on NeonMax). Nothing here stores that PIN."""
@@ -58,6 +63,7 @@ class MaxStream(QObject):
         self.busy, self.done = True, []
         self.phase, self.since = "check", time.monotonic()
         self.asked_wake = self.asked_sun = False
+        self.was = ""
         self.timer.start()
         self.tick()
 
@@ -78,10 +84,10 @@ class MaxStream(QObject):
         waited = time.monotonic() - self.since
         if self.phase == "check":
             if not x.get("setup"):                     # no caretaker on NeonMo: just try
-                return self.launch()
+                return self.close_other(x)
             if st == "ready":
                 self.done = [("NeonMax awake", True), ("Sunshine answering", True)]
-                return self.launch()
+                return self.close_other(x)
             if st == "sunshine_down":
                 self.done = [("NeonMax awake", True)]
                 if not self.asked_sun:
@@ -98,6 +104,20 @@ class MaxStream(QObject):
             if time.monotonic() - self.since > 150:
                 return self.fail("NeonMax didn't wake up. Is it plugged in? Try Wake on this page.")
             return self.emit({"waking": "Waking NeonMax…", "starting": "Starting Windows…"}.get(st, "Waking NeonMax…"))
+        if self.phase == "closing":
+            p = self.proc
+            if p and p.poll() is None and waited < 25:
+                return self.emit(f"Closing {self.was or 'the open app'} on NeonMax…")
+            if p and p.poll() is None:
+                p.kill()
+            self.done.append((f"Closed {self.was or 'the open app'}", True))
+            self.mo.post("/api/max", {"action": "closed"})
+            self.phase, self.since = "pause", time.monotonic()
+            return self.emit("Starting…")
+        if self.phase == "pause":                                      # (NeonMax needs a moment after)
+            if waited >= 2:
+                return self.launch()
+            return
         if self.phase == "launched":
             p = self.proc
             if p and p.poll() is not None and waited < 6:            # Moonlight stopped at once
@@ -108,8 +128,25 @@ class MaxStream(QObject):
                 self.busy = False
                 self.timer.stop()
                 self.done.append(("Moonlight open", True))
+                self.mo.post("/api/max", {"action": "opened", "value": self.app})
                 self.emit("")
                 self.finished.emit(True, "")
+
+    def close_other(self, x):
+        """NeonMax has a different app open (or NeonMo can't say): close it first. The same one stays."""
+        known = "open_app" in x                                       # (an older NeonMo doesn't say)
+        self.was = x.get("open_app") or ""
+        if known and (not self.was or self.was == self.app):
+            return self.launch()
+        host = settings().value("max_host", "NeonMax") or "NeonMax"
+        flags = 0x08000000 if WIN else 0                              # CREATE_NO_WINDOW
+        try:
+            self.proc = subprocess.Popen([self.exe, "quit", host], creationflags=flags, close_fds=True,
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            return self.launch()
+        self.phase, self.since = "closing", time.monotonic()
+        self.emit(f"Closing {self.was or 'the open app'} on NeonMax…")
 
     def launch(self, plain=False):
         host = settings().value("max_host", "NeonMax") or "NeonMax"
