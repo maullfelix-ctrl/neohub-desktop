@@ -170,28 +170,61 @@ def draw_icon(p, name, rect, color=LIME, fill=False):
     p.drawPixmap(int(rect.x() + (rect.width() - s) / 2), int(rect.y() + (rect.height() - s) / 2), pm)
 
 
-def app_icon(state="ok"):
-    """The tray / window icon: a lime dot (fine), a hollow ring (asleep), an orange dot (needs a look)."""
-    pm = QPixmap(64, 64)
-    pm.fill(Qt.transparent)
-    p = QPainter(pm)
-    p.setRenderHint(QPainter.Antialiasing)
+_N_CELLS = ((0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (1, 1), (2, 2), (3, 3), (0, 4), (1, 4), (2, 4), (3, 4), (4, 4))
+
+
+def _draw_a(p, size, state):
+    """NeoHub's icon A (the pixel N with the magenta glitch in the cut-corner frame), drawn on a
+    72-unit grid; for the tray a dot on its corner says how NeonMo is."""
+    from PySide6.QtGui import QPainterPath, QPen
+    p.save()
+    p.scale(size / 72.0, size / 72.0)
+    if state == "off":
+        p.setOpacity(0.45)
     p.setPen(Qt.NoPen)
     p.setBrush(QColor(GROUND))
-    p.drawRoundedRect(2, 2, 60, 60, 16, 16)
-    if state == "off":
-        from PySide6.QtGui import QPen
-        p.setBrush(Qt.NoBrush)
-        p.setPen(QPen(QColor(GREY), 5))
-        p.drawEllipse(18, 18, 28, 28)
-    else:
-        c = QColor(LIME if state == "ok" else ALERT)
-        for r, a in ((26, 40), (21, 80)):
-            c.setAlpha(a)
-            p.setBrush(c)
-            p.drawEllipse(32 - r, 32 - r, 2 * r, 2 * r)
-        c.setAlpha(255)
-        p.setBrush(c)
-        p.drawEllipse(17, 17, 30, 30)
-    p.end()
-    return QIcon(pm)
+    p.drawRoundedRect(QRectF(0, 0, 72, 72), 16, 16)
+    frame = QPainterPath()
+    frame.moveTo(18, 12)
+    for x, y in ((54, 12), (60, 18), (60, 54), (54, 60), (18, 60), (12, 54), (12, 18)):
+        frame.lineTo(x, y)
+    frame.closeSubpath()
+    p.setBrush(Qt.NoBrush)
+    if size >= 32:                                     # the glow, where there's room for it
+        glow = QColor(LIME)
+        glow.setAlpha(70)
+        p.setPen(QPen(glow, 7, Qt.SolidLine, Qt.FlatCap, Qt.MiterJoin))
+        p.drawPath(frame)
+    p.setPen(QPen(QColor(LIME), 3.2 if size < 32 else 2.6, Qt.SolidLine, Qt.FlatCap, Qt.MiterJoin))
+    p.drawPath(frame)
+    p.setPen(Qt.NoPen)
+    layers = ((LIME, 21.0, 0.0),) if size < 24 else (("#FF2BD6", 19.4, 0.0), (LIME, 21.0, 1.6))   # no glitch when tiny
+    for colour, x0, shift in layers:
+        p.setBrush(QColor(colour))
+        for r, c in _N_CELLS:
+            dx = shift if (r == 2 and colour == LIME) else 0.0
+            p.drawRect(QRectF(x0 + c * 6 + dx, 21 + r * 6, 5.2, 5.2))
+    p.setOpacity(1.0)
+    if state in ("ok", "warn", "alert", "bad"):
+        p.setBrush(QColor(GROUND))
+        p.drawEllipse(QRectF(38, 38, 36, 36))
+        p.setBrush(QColor(LIME if state == "ok" else ALERT))
+        p.drawEllipse(QRectF(43, 43, 26, 26))
+    p.restore()
+
+
+def app_icon(state="plain"):
+    """Icon A. 'plain' for the window, taskbar and notices; for the tray 'ok' (lime dot: fine),
+    'off' (faded: asleep or away) or anything else (orange dot: needs a look)."""
+    if state not in ("plain", "ok", "off"):
+        state = "alert"
+    icon = QIcon()
+    for size in (16, 20, 24, 32, 40, 48, 64, 128, 256):
+        pm = QPixmap(size, size)
+        pm.fill(Qt.transparent)
+        p = QPainter(pm)
+        p.setRenderHint(QPainter.Antialiasing)
+        _draw_a(p, size, state)
+        p.end()
+        icon.addPixmap(pm)
+    return icon

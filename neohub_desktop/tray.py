@@ -396,7 +396,7 @@ class Tray(QSystemTrayIcon):
         self.set_icon("warn" if mx.get("level") in ("bad", "error") or warn else "ok", tip[:60])
 
     def notify(self, title, text):
-        self.showMessage(title, text, T.app_icon("ok"), 5000)
+        self.showMessage(title, text, T.app_icon("plain"), 5000)
 
 
 class QuickNotice(QWidget):

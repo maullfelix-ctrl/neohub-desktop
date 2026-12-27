@@ -5,6 +5,9 @@ remote service (`neo-remote`, port 8780), the same one the phone app uses. Look:
 
 ## What it does
 
+- **Icon:** NeoHub's icon A (the pixel N with the magenta glitch) on the window, taskbar, desktop
+  shortcut, installer and Chrome extension. In the tray it carries a dot: lime when NeonMo is fine,
+  orange when something needs a look; faded when NeonMo is asleep or away.
 - **On the TV:** what's playing with real time (NeoHub's player and websites), play/pause, 10 s and 1 min
   skips, subtitles, audio track, speed, chapters, skip intro, full screen, stop, volume, and the **Up next** queue.
   Samsung TV apps (Netflix...) get the TV's own play, skip, rewind and fast-forward keys.
